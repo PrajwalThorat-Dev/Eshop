@@ -42,7 +42,7 @@
                         <form method="post" data-enhance>
                             <input type="hidden" name="_handler" value="update-cart" />
                             <AntiforgeryToken />
-                            <input aria-label="product quantity" type="number" name="UpdateQuantityValue" value="@quantity" min="0" />
+                            <input aria-label="product quantity" type="number" name="UpdateQuantityValue" value="@quantity" min="0" max="100" />
                             <button type="submit" 
                                     class="button button-secondary"
                                     name="UpdateQuantityId" 

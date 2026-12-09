@@ -12,6 +12,8 @@ public class BasketState(
     OrderingService orderingService,
     AuthenticationStateProvider authenticationStateProvider) : IBasketState
 {
+    private const int MaxBasketQuantity = 100;
+
     private Task<IReadOnlyCollection<BasketItem>>? _cachedBasket;
     private HashSet<BasketStateChangedSubscription> _changeSubscriptions = new();
 
@@ -39,6 +41,10 @@ public class BasketState(
             var existing = items[i];
             if (existing.ProductId == item.Id)
             {
+                if (existing.Quantity >= MaxBasketQuantity)
+                {
+                    return;
+                }
                 items[i] = existing with { Quantity = existing.Quantity + 1 };
                 found = true;
                 break;
@@ -47,6 +53,10 @@ public class BasketState(
 
         if (!found)
         {
+            if (items.Sum(i => (long)i.Quantity) >= MaxBasketQuantity)
+            {
+                return;
+            }
             items.Add(new BasketQuantity(item.Id, 1));
         }
 
@@ -57,12 +67,25 @@ public class BasketState(
 
     public async Task SetQuantityAsync(int productId, int quantity)
     {
+        if (quantity < 0)
+        {
+            return;
+        }
+
         var existingItems = (await FetchBasketItemsAsync()).ToList();
         if (existingItems.FirstOrDefault(row => row.ProductId == productId) is { } row)
         {
             if (quantity > 0)
             {
-                row.Quantity = quantity;
+                var totalQuantity = existingItems.Sum(i => (long)i.Quantity) - row.Quantity + quantity;
+                if (totalQuantity <= MaxBasketQuantity)
+                {
+                    row.Quantity = quantity;
+                }
+                else
+                {
+                    return;
+                }
             }
             else
             {
