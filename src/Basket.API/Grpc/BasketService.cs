@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.ComponentModel.DataAnnotations;
 using eShop.Basket.API.Repositories;
 using eShop.Basket.API.Extensions;
 using eShop.Basket.API.Model;
@@ -47,6 +48,12 @@ public class BasketService(
         }
 
         var customerBasket = MapToCustomerBasket(userId, request);
+        var validationResults = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(customerBasket, new ValidationContext(customerBasket), validationResults, true))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, string.Join("; ", validationResults.Select(result => result.ErrorMessage))));
+        }
+
         var response = await repository.UpdateBasketAsync(customerBasket);
         if (response is null)
         {
