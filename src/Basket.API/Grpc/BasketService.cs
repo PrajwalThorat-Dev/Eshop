@@ -9,6 +9,8 @@ public class BasketService(
     IBasketRepository repository,
     ILogger<BasketService> logger) : Basket.BasketBase
 {
+    private const int MaxBasketQuantity = 100;
+
     [AllowAnonymous]
     public override async Task<CustomerBasketResponse> GetBasket(GetBasketRequest request, ServerCallContext context)
     {
@@ -46,6 +48,18 @@ public class BasketService(
             logger.LogDebug("Begin UpdateBasket call from method {Method} for basket id {Id}", context.Method, userId);
         }
 
+        var invalidProductIds = request.Items.Where(item => item.Quantity < 1).Select(item => item.ProductId).ToList();
+        if (invalidProductIds.Count > 0)
+        {
+            ThrowInvalidQuantity(invalidProductIds);
+        }
+
+        var totalQuantity = request.Items.Sum(item => (long)item.Quantity);
+        if (totalQuantity > MaxBasketQuantity)
+        {
+            ThrowBasketQuantityExceeded(totalQuantity);
+        }
+
         var customerBasket = MapToCustomerBasket(userId, request);
         var response = await repository.UpdateBasketAsync(customerBasket);
         if (response is null)
@@ -73,6 +87,12 @@ public class BasketService(
 
     [DoesNotReturn]
     private static void ThrowBasketDoesNotExist(string userId) => throw new RpcException(new Status(StatusCode.NotFound, $"Basket with buyer id {userId} does not exist"));
+
+    [DoesNotReturn]
+    private static void ThrowInvalidQuantity(IEnumerable<int> productIds) => throw new RpcException(new Status(StatusCode.InvalidArgument, $"Quantity for product(s) {string.Join(", ", productIds)} must be at least 1."));
+
+    [DoesNotReturn]
+    private static void ThrowBasketQuantityExceeded(long totalQuantity) => throw new RpcException(new Status(StatusCode.InvalidArgument, $"A basket can hold at most {MaxBasketQuantity} items in total; the request has {totalQuantity}."));
 
     private static CustomerBasketResponse MapToCustomerBasketResponse(CustomerBasket customerBasket)
     {
