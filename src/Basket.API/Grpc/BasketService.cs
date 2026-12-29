@@ -46,6 +46,12 @@ public class BasketService(
             logger.LogDebug("Begin UpdateBasket call from method {Method} for basket id {Id}", context.Method, userId);
         }
 
+        var invalidProductIds = request.Items.Where(item => item.Quantity < 1).Select(item => item.ProductId).ToList();
+        if (invalidProductIds.Count > 0)
+        {
+            ThrowInvalidQuantity(invalidProductIds);
+        }
+
         var customerBasket = MapToCustomerBasket(userId, request);
         var response = await repository.UpdateBasketAsync(customerBasket);
         if (response is null)
@@ -73,6 +79,9 @@ public class BasketService(
 
     [DoesNotReturn]
     private static void ThrowBasketDoesNotExist(string userId) => throw new RpcException(new Status(StatusCode.NotFound, $"Basket with buyer id {userId} does not exist"));
+
+    [DoesNotReturn]
+    private static void ThrowInvalidQuantity(IEnumerable<int> productIds) => throw new RpcException(new Status(StatusCode.InvalidArgument, $"Quantity for product(s) {string.Join(", ", productIds)} must be at least 1."));
 
     private static CustomerBasketResponse MapToCustomerBasketResponse(CustomerBasket customerBasket)
     {
