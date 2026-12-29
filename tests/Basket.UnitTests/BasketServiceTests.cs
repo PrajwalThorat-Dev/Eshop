@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using System.Linq;
+using System.Security.Claims;
 using Grpc.Core;
 using eShop.Basket.API.Repositories;
 using eShop.Basket.API.Grpc;
@@ -87,6 +88,35 @@ public class BasketServiceTests
 
         Assert.AreEqual(StatusCode.InvalidArgument, ex.StatusCode);
         await mockRepository.DidNotReceive().UpdateBasketAsync(Arg.Any<CustomerBasket>());
+    }
+
+    [TestMethod]
+    public async Task UpdateBasketRejectsTotalQuantityAbove100()
+    {
+        var mockRepository = Substitute.For<IBasketRepository>();
+        mockRepository.UpdateBasketAsync(Arg.Any<CustomerBasket>()).Returns(call => call.Arg<CustomerBasket>());
+        var service = new BasketService(mockRepository, NullLogger<BasketService>.Instance);
+
+        var ex = await Assert.ThrowsExactlyAsync<RpcException>(() => service.UpdateBasket(CreateUpdateRequest((1, 60), (2, 41)), CreateAuthenticatedContext()));
+
+        Assert.AreEqual(StatusCode.InvalidArgument, ex.StatusCode);
+        Assert.Contains("at most 100", ex.Status.Detail);
+        await mockRepository.DidNotReceive().UpdateBasketAsync(Arg.Any<CustomerBasket>());
+    }
+
+    [TestMethod]
+    public async Task UpdateBasketAcceptsTotalQuantityOf100()
+    {
+        var mockRepository = Substitute.For<IBasketRepository>();
+        mockRepository.UpdateBasketAsync(Arg.Any<CustomerBasket>()).Returns(call => call.Arg<CustomerBasket>());
+        var service = new BasketService(mockRepository, NullLogger<BasketService>.Instance);
+
+        var response = await service.UpdateBasket(CreateUpdateRequest((1, 50), (2, 50)), CreateAuthenticatedContext());
+
+        await mockRepository.Received(1).UpdateBasketAsync(Arg.Is<CustomerBasket>(b => b.BuyerId == "1" && b.Items.Count == 2 && b.Items.Sum(i => i.Quantity) == 100));
+        Assert.HasCount(2, response.Items);
+        Assert.AreEqual(50, response.Items[0].Quantity);
+        Assert.AreEqual(50, response.Items[1].Quantity);
     }
 
     private TestServerCallContext CreateAuthenticatedContext()
